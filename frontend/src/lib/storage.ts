@@ -2,7 +2,7 @@
 
 import type { User, Ticket, Category, InventoryItem, SparepartRequest, ZoomBooking, AuditLog, Notification, WorkOrder, KartuKendali } from '../types';
 import { seedDemoData } from './demo-data';
-import { api } from './api';
+import api from './api';
 
 // Runtime flag: when false, use API instead of localStorage for domain data
 const USE_LOCAL_MOCK = (import.meta as any)?.env?.VITE_ENABLE_MOCK === 'true';
@@ -25,18 +25,9 @@ let cacheLoaded = false;
 export async function loadDataFromApiOnce() {
   if (USE_LOCAL_MOCK || cacheLoaded) return;
   try {
-    const [tickets, categories, inventory, zoomBookings, workOrders] = await Promise.all([
-      api.get<Ticket[]>('tickets'),
-      api.get<Category[]>('categories').catch(() => []),
-      api.get<InventoryItem[]>('inventory').catch(() => []),
-      api.get<ZoomBooking[]>('zoom/bookings').catch(() => []),
-      api.get<WorkOrder[]>('work-orders').catch(() => []),
-    ]);
-    cache.tickets = Array.isArray(tickets) ? tickets : [];
-    cache.categories = categories || [];
-    cache.inventory = inventory || [];
-    cache.zoomBookings = zoomBookings || [];
-    cache.workOrders = workOrders || [];
+    // Hanya load tickets dari API - endpoint lain belum ada di backend
+    const ticketsRes = await api.get<Ticket[]>('my-tickets').catch(() => ({ data: [] }));
+    cache.tickets = Array.isArray(ticketsRes.data) ? ticketsRes.data : [];
     cacheLoaded = true;
   } catch (err) {
     console.warn('Failed loading initial API data, using empty caches', err);
@@ -506,7 +497,12 @@ export const getKartuKendaliByAsset = (assetCode: string, assetNUP: string): Kar
   return kartuList.find(k => k.assetCode === assetCode && k.assetNUP === assetNUP);
 };
 
-export const createOrUpdateKartuKendali = (assetCode: string, assetNUP: string, assetName: string, entry: KartuKendaliEntry) => {
+export const createOrUpdateKartuKendali = (
+  assetCode: string, 
+  assetNUP: string, 
+  assetName: string, 
+  entry: Omit<KartuKendali['entries'][0], 'id'>
+) => {
   const kartuList = getKartuKendali();
   let kartu = kartuList.find(k => k.assetCode === assetCode && k.assetNUP === assetNUP);
   
@@ -523,8 +519,12 @@ export const createOrUpdateKartuKendali = (assetCode: string, assetNUP: string, 
     kartuList.push(kartu);
   }
   
-  // Add entry
-  kartu.entries.push(entry);
+  // Add entry with generated ID
+  const newEntry = {
+    ...entry,
+    id: `kke-${Date.now()}`
+  };
+  kartu.entries.push(newEntry);
   
   saveKartuKendali(kartuList);
   return kartu;

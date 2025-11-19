@@ -1,40 +1,16 @@
 import React from 'react';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Separator } from './ui/separator';
-import { ScrollArea } from './ui/scroll-area';
 import {
   LayoutDashboard,
   TicketIcon,
-  Package,
   Wrench,
   Video,
   Users,
   BarChart3,
   FolderKanban,
-  ChevronLeft,
-  ChevronRight,
-  TrendingUp,
-  Building,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import type { User, UserRole } from '../types';
 import type { ViewType } from './main-layout';
-import { getTickets, getNotifications, getActiveRole, getWorkOrders } from '../lib/storage';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from './ui/tooltip';
-
-interface SidebarProps {
-  currentUser: User;
-  currentView: ViewType;
-  onNavigate: (view: ViewType) => void;
-  collapsed: boolean;
-  onToggleCollapse: () => void;
-}
+import { getTickets, getActiveRole, getWorkOrders } from '../lib/storage';
 
 interface MenuItem {
   id: ViewType;
@@ -42,15 +18,18 @@ interface MenuItem {
   icon: React.ElementType;
   badge?: number;
   roles: string[];
-  submenu?: MenuItem[];
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({
+interface SidebarNavProps {
+  currentUser: User;
+  currentView: ViewType;
+  onNavigate: (view: ViewType) => void;
+}
+
+export const SidebarNav: React.FC<SidebarNavProps> = ({
   currentUser,
   currentView,
   onNavigate,
-  collapsed,
-  onToggleCollapse,
 }) => {
   const activeRole = getActiveRole(currentUser.id) || currentUser.role;
   const menuItems = getMenuItemsForRole(activeRole, currentUser);
@@ -66,149 +45,104 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  // Safely get role label with fallback
+  const roleLabel = getRoleLabel((activeRole as UserRole) || 'user');
+  const roleAbbrev = roleLabel ? roleLabel.substring(0, 2).toUpperCase() : 'UN';
+
   return (
-    <motion.aside
-      initial={false}
-      animate={{
-        width: collapsed ? '72px' : '256px',
-      }}
-      transition={{
-        duration: 0.3,
-        ease: [0.4, 0, 0.2, 1],
-      }}
-      className="bg-gradient-to-b from-slate-800 to-slate-900 text-white flex flex-col shadow-xl"
-    >
-      {/* Navigation Menu */}
-      <ScrollArea className={`flex-1 py-4 ${collapsed ? 'px-3' : 'px-3'}`}>
-        <nav className="space-y-1.5">
-          <TooltipProvider delayDuration={100}>
-            {menuItems.map(item => (
-              <SidebarMenuItem
+    <aside className="w-64 bg-white border-r border-gray-200 flex flex-col h-full shadow-sm">
+      {/* Header */}
+      <div className="p-4 border-b border-gray-200">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center text-xs font-bold shadow-md">
+            BPS
+          </div>
+          <div className="flex flex-col">
+            <span className="font-bold text-sm text-gray-900">Sistem Tiket</span>
+            <span className="text-xs text-gray-500">NTB</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Menu Content */}
+      <nav className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="space-y-1">
+          <p className="text-xs font-semibold text-gray-600 px-3 py-2 uppercase tracking-wider">Menu Utama</p>
+          
+          {menuItems.map(item => {
+            const Icon = item.icon;
+            const isActive = currentView === item.id;
+            
+            return (
+              <button
                 key={item.id}
-                item={item}
-                currentView={currentView}
-                collapsed={collapsed}
                 onClick={() => onNavigate(item.id)}
-              />
-            ))}
-          </TooltipProvider>
-        </nav>
-      </ScrollArea>
-    </motion.aside>
-  );
-};
-
-// Menu Item Component
-interface SidebarMenuItemProps {
-  item: MenuItem;
-  currentView: ViewType;
-  collapsed: boolean;
-  onClick: () => void;
-}
-
-const SidebarMenuItem: React.FC<SidebarMenuItemProps> = ({
-  item,
-  currentView,
-  collapsed,
-  onClick,
-}) => {
-  const isActive = currentView === item.id;
-  const Icon = item.icon;
-
-  const buttonContent = (
-    <Button
-      variant="ghost"
-      className={`w-full ${collapsed ? 'h-11 p-2 justify-center' : 'h-11 justify-start px-4'} ${
-        isActive
-          ? 'bg-slate-700 text-white hover:bg-slate-600'
-          : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
-      } transition-colors`}
-      onClick={onClick}
-    >
-      <Icon className={`h-5 w-5 ${collapsed ? '' : 'mr-3'} flex-shrink-0`} />
-      <AnimatePresence mode="wait">
-        {!collapsed && (
-          <motion.div
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: 'auto' }}
-            exit={{ opacity: 0, width: 0 }}
-            className="flex items-center justify-between flex-1 overflow-hidden"
-          >
-            <span className="truncate text-sm">{item.label}</span>
-            {item.badge !== undefined && item.badge > 0 && (
-              <Badge
-                className={`ml-2 flex-shrink-0 text-xs ${
-                  isActive 
-                    ? 'bg-white text-slate-900' 
-                    : 'bg-cyan-500 text-white'
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  isActive
+                    ? 'bg-blue-100 text-blue-700 shadow-sm'
+                    : 'text-gray-700 hover:bg-gray-100'
                 }`}
               >
-                {item.badge}
-              </Badge>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </Button>
+                <Icon className="h-5 w-5 flex-shrink-0" />
+                <span className="flex-1 text-left truncate">{item.label}</span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Footer */}
+      <div className="border-t border-gray-200 p-4 bg-gray-50">
+        <p className="text-xs text-gray-600 font-semibold mb-3 uppercase tracking-wider">Peran Aktif</p>
+        <div className="px-3 py-2 rounded-lg bg-white border border-gray-200 text-center">
+          <p className="text-sm font-semibold text-gray-900">
+            {roleLabel}
+          </p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            ({roleAbbrev})
+          </p>
+        </div>
+      </div>
+    </aside>
   );
-
-  if (collapsed) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <div>{buttonContent}</div>
-        </TooltipTrigger>
-        <TooltipContent side="right" className="bg-slate-900 text-white border-slate-700">
-          <div className="flex items-center gap-2">
-            <span className="text-sm">{item.label}</span>
-            {item.badge !== undefined && item.badge > 0 && (
-              <Badge className="bg-cyan-500 text-white text-xs">
-                {item.badge}
-              </Badge>
-            )}
-          </div>
-        </TooltipContent>
-      </Tooltip>
-    );
-  }
-
-  return <div>{buttonContent}</div>;
 };
 
-type UserRole = 'super_admin' | 'admin_layanan' | 'admin_penyedia' | 'teknisi' | 'user';
-
-const getMenuItemsForRole = (role: UserRole, currentUser: User): MenuItem[] => {
+const getMenuItemsForRole = (role: string, currentUser: User): MenuItem[] => {
   const tickets = getTickets();
-  const notifications = getNotifications(currentUser.id);
   const workOrders = getWorkOrders();
+
+  // Ensure role is valid, default to 'user'
+  const validRole = role && typeof role === 'string' ? role : 'user';
 
   // Calculate badges
   const pendingTicketsCount = tickets.filter(t => {
-    if (role === 'admin_layanan') {
+    if (validRole === 'admin_layanan') {
       return t.status === 'menunggu_review';
     }
-    if (role === 'admin_penyedia') {
-      return false; // Admin penyedia no longer has tickets to manage
+    if (validRole === 'admin_penyedia') {
+      return false;
     }
-    if (role === 'teknisi') {
+    if (validRole === 'teknisi') {
       return t.assignedTo === currentUser.id && ['ditugaskan', 'diterima_teknisi'].includes(t.status);
     }
     return false;
   }).length;
 
   const myTicketsCount = tickets.filter(t => t.userId === currentUser.id).length;
-  const unreadNotifications = notifications.filter(n => !n.read).length;
   
   // Work order counts by role
   let workOrdersCount = 0;
-  if (role === 'teknisi') {
-    // Teknisi: count their own work orders that are in progress
+  if (validRole === 'teknisi') {
     workOrdersCount = workOrders.filter(w => 
       w.createdBy === currentUser.id && 
       ['requested', 'in_procurement'].includes(w.status)
     ).length;
-  } else if (role === 'admin_penyedia') {
-    // Admin Penyedia: count pending work orders
+  } else if (validRole === 'admin_penyedia') {
     workOrdersCount = workOrders.filter(w => 
       ['requested', 'in_procurement'].includes(w.status)
     ).length;
@@ -276,7 +210,10 @@ const getMenuItemsForRole = (role: UserRole, currentUser: User): MenuItem[] => {
   ];
 
   // Filter menu items based on user role
-  return menuItems.filter(item =>
-    item.roles.includes(role)
+  const filtered = menuItems.filter(item =>
+    item.roles.includes(validRole)
   );
+  
+  // Always return at least Dashboard
+  return filtered.length > 0 ? filtered : [menuItems[0]];
 };

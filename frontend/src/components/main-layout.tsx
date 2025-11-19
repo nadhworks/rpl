@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sidebar } from './sidebar';
+import { SidebarNav } from './sidebar';
 import { Header } from './header';
 import { Dashboard } from './dashboard';
 import { CreateTicket } from './create-ticket';
@@ -197,28 +197,27 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ currentUser, onLogout, o
   };
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50" key={refreshKey}>
-      {/* Header */}
-      <Header
+    <div className="flex h-screen bg-gray-50" key={refreshKey}>
+      {/* Sidebar */}
+      <SidebarNav
         currentUser={currentUser}
-        onLogout={onLogout}
+        currentView={currentView}
         onNavigate={handleNavigate}
-        sidebarCollapsed={sidebarCollapsed}
-        onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onRoleSwitch={handleRoleSwitch}
       />
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar */}
-        <Sidebar
+      {/* Main Content Area */}
+      <div className="flex flex-col flex-1 overflow-hidden">
+        {/* Header */}
+        <Header
           currentUser={currentUser}
-          currentView={currentView}
+          onLogout={onLogout}
           onNavigate={handleNavigate}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+          sidebarCollapsed={false}
+          onToggleSidebar={() => {}}
+          onRoleSwitch={handleRoleSwitch}
         />
 
-        {/* Main Content */}
+        {/* Content */}
         <main className="flex-1 overflow-y-auto">
           <div className="container mx-auto p-6">
             {renderContent()}

@@ -1,22 +1,28 @@
+import api from "@/lib/api"; // Pastikan file api.ts yang kita buat sebelumnya ada
+import { useNavigate } from "react-router-dom"; // Untuk pindah halaman
 import React, { useState } from 'react';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Label } from './ui/label';
-import { Checkbox } from './ui/checkbox';
-import { Alert, AlertDescription } from './ui/alert';
-import { Eye, EyeOff, Building, Users, AlertCircle, Mail, Info, Shield, ClipboardCheck, Package, Wrench, UserCircle } from 'lucide-react';
+
+// Import untuk UI (menggunakan alias)
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Alert, AlertDescription } from '@/components/ui/alert';import { Eye, EyeOff, Building, Users, AlertCircle, Mail, Info, Shield, ClipboardCheck, Package, Wrench, UserCircle } from 'lucide-react';
 import { toast } from "sonner";
 import { motion, AnimatePresence } from 'motion/react';
-import { getUsers, setCurrentUser, addAuditLog, setRememberToken } from '../lib/storage';
-import type { User } from '../types';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
+
+// Import untuk storage (menggunakan alias)
+import { getUsers, setCurrentUser, addAuditLog, setRememberToken } from '@/lib/storage';
+import type { User } from '@/types';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 interface LoginPageProps {
   onLogin: (user: User) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     login: '',
     password: '',
@@ -41,68 +47,48 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
     setIsLoading(true);
     setError('');
 
-    // Simulate network delay
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    const users = getUsers();
-    const user = users.find(u => 
-      (u.email === formData.login.toLowerCase()) && 
-      u.password === formData.password
-    );
-
-    if (!user) {
-      setError('Email atau password tidak valid');
-      setIsLoading(false);
-      
-      // Log failed attempt
-      addAuditLog({
-        userId: 'unknown',
-        action: 'LOGIN_FAILED',
-        details: `Failed login attempt for: ${formData.login}`,
-        ipAddress: 'N/A',
+    try {
+      // 1. Kirim data login ke backend (token-based auth, no CSRF needed)
+      const response = await api.post("/login", {
+        email: formData.login,
+        password: formData.password,
       });
-      return;
-    }
 
-    // Check if account is locked
-    if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
-      setError(`Akun terkunci. Silakan coba lagi setelah ${new Date(user.lockedUntil).toLocaleTimeString('id-ID')}`);
+      // 2. Jika sukses, backend akan kirim token dan user data
+      const { token, user, roles } = response.data;
+
+      // 3. Simpan data di Local Storage
+      localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(user));
+      localStorage.setItem("userRoles", JSON.stringify(roles));
+
+      // 4. Update user in storage
+      setCurrentUser(user);
+
+      // 5. Panggil prop onLogin untuk update state di App.tsx
+      onLogin(user);
+
+      toast.success(`Selamat datang, ${user.name}!`);
+
+      // 6. Arahkan (navigate) user berdasarkan role
+      if (roles.includes("super_admin") || roles.includes("admin_layanan")) {
+        navigate("/admin-dashboard"); // Rute dashboard admin
+      } else if (roles.includes("teknisi")) {
+        navigate("/teknisi-dashboard"); // Rute dashboard teknisi
+      } else {
+        navigate("/dashboard"); // Rute user biasa
+      }
+
+    } catch (err: any) {
+      console.error("Login gagal:", err);
+      // Ambil pesan error dari backend
+      const message = err.response?.data?.errors?.email?.[0] 
+                    || err.response?.data?.message 
+                    || "Email atau password salah.";
+      setError(message);
+    } finally {
       setIsLoading(false);
-      return;
     }
-
-    // Check if account is active
-    if (!user.isActive) {
-      setError('Akun Anda sedang dinonaktifkan. Hubungi administrator');
-      setIsLoading(false);
-      return;
-    }
-
-    // Reset failed attempts on successful login
-    const updatedUsers = users.map(u => 
-      u.id === user.id ? { ...u, failedLoginAttempts: 0, lockedUntil: undefined } : u
-    );
-    localStorage.setItem('bps_ntb_users', JSON.stringify(updatedUsers));
-
-    // Set remember me token
-    if (formData.rememberMe) {
-      setRememberToken(user.id, 30);
-    }
-
-    // Set current user
-    setCurrentUser(user);
-
-    // Log successful login
-    addAuditLog({
-      userId: user.id,
-      action: 'LOGIN_SUCCESS',
-      details: `User logged in successfully`,
-      ipAddress: 'N/A',
-    });
-
-    toast.success(`Selamat datang, ${user.name}!`);
-    onLogin(user);
-    setIsLoading(false);
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
@@ -366,207 +352,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             </CardFooter>
           </form>
           
-          {/* Demo Accounts Info */}
-          <CardFooter className="pt-0">
-            <div className="w-full">
-              <Collapsible open={showDemoAccounts} onOpenChange={setShowDemoAccounts}>
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full justify-between text-sm p-3 hover:bg-blue-50">
-                    <div className="flex items-center gap-2">
-                      <Info className="h-4 w-4 text-blue-600" />
-                      <span className="text-blue-800">Lihat Akun Demo</span>
-                    </div>
-                    <span className="text-xs text-gray-500">{showDemoAccounts ? '▲' : '▼'}</span>
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="mt-3">
-                  <div className="bg-gradient-to-br from-blue-50 to-purple-50 p-4 rounded-lg border border-blue-200 space-y-4">
-                    <div className="text-center mb-3">
-                      <p className="text-sm font-semibold text-blue-900">🔑 Password untuk semua: <code className="bg-blue-100 px-2 py-1 rounded">demo123</code></p>
-                    </div>
-                    
-                    <div className="grid gap-3">
-                      {/* Super Admin */}
-                      <div className="bg-white p-3 rounded-lg border border-red-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Shield className="h-4 w-4 text-red-600" />
-                          <span className="text-sm font-semibold text-red-900">Super Admin</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData({ login: 'superadmin@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                            setShowDemoAccounts(false);
-                          }}
-                          className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                        >
-                          superadmin@bps-ntb.go.id
-                        </button>
-                      </div>
-
-                      {/* Admin Layanan */}
-                      <div className="bg-white p-3 rounded-lg border border-blue-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <ClipboardCheck className="h-4 w-4 text-blue-600" />
-                          <span className="text-sm font-semibold text-blue-900">Admin Layanan</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData({ login: 'adminlayanan@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                            setShowDemoAccounts(false);
-                          }}
-                          className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                        >
-                          adminlayanan@bps-ntb.go.id
-                        </button>
-                      </div>
-
-                      {/* Admin Penyedia */}
-                      <div className="bg-white p-3 rounded-lg border border-green-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Package className="h-4 w-4 text-green-600" />
-                          <span className="text-sm font-semibold text-green-900">Admin Penyedia</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData({ login: 'adminpenyedia@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                            setShowDemoAccounts(false);
-                          }}
-                          className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                        >
-                          adminpenyedia@bps-ntb.go.id
-                        </button>
-                      </div>
-
-                      {/* Teknisi */}
-                      <div className="bg-white p-3 rounded-lg border border-orange-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Wrench className="h-4 w-4 text-orange-600" />
-                          <span className="text-sm font-semibold text-orange-900">Teknisi</span>
-                        </div>
-                        <div className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'teknisi1@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                          >
-                            teknisi1@bps-ntb.go.id
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'teknisi2@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                          >
-                            teknisi2@bps-ntb.go.id
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* User */}
-                      <div className="bg-white p-3 rounded-lg border border-purple-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <UserCircle className="h-4 w-4 text-purple-600" />
-                          <span className="text-sm font-semibold text-purple-900">Pegawai</span>
-                        </div>
-                        <div className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'user1@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                          >
-                            user1@bps-ntb.go.id
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'user2@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                          >
-                            user2@bps-ntb.go.id
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'user3@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-gray-50 px-2 py-1 rounded hover:bg-gray-100 w-full text-left"
-                          >
-                            user3@bps-ntb.go.id
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Multi-Role Accounts */}
-                      <div className="bg-gradient-to-br from-amber-50 to-yellow-50 p-3 rounded-lg border-2 border-amber-300">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-sm">🌟</span>
-                          <span className="text-sm font-semibold text-amber-900">Multi-Role</span>
-                        </div>
-                        <div className="space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'multirole1@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-white px-2 py-1 rounded hover:bg-gray-50 w-full text-left"
-                          >
-                            multirole1@bps-ntb.go.id <span className="text-[10px] text-gray-500">• Admin Layanan + Teknisi</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData({ login: 'multirole2@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                              setShowDemoAccounts(false);
-                            }}
-                            className="text-xs font-mono bg-white px-2 py-1 rounded hover:bg-gray-50 w-full text-left"
-                          >
-                            multirole2@bps-ntb.go.id <span className="text-[10px] text-gray-500">• Pegawai + Admin Penyedia</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Master Account */}
-                      <div className="bg-gradient-to-br from-purple-100 to-pink-100 p-3 rounded-lg border-2 border-purple-400 shadow-lg">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-sm">⭐</span>
-                          <span className="text-sm font-semibold text-purple-900">MASTER ACCOUNT</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData({ login: 'master@bps-ntb.go.id', password: 'demo123', rememberMe: false });
-                            setShowDemoAccounts(false);
-                          }}
-                          className="text-xs font-mono bg-white px-2 py-1 rounded hover:bg-gray-50 w-full text-left font-semibold"
-                        >
-                          master@bps-ntb.go.id <span className="text-[10px] text-purple-600">• ALL ROLES</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="text-center text-xs text-gray-600 pt-2 border-t">
-                      💡 Klik email untuk auto-fill login form
-                    </div>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            </div>
-          </CardFooter>
+          
+          
         </Card>
 
         <p className="text-center text-sm text-gray-500 mt-6">
